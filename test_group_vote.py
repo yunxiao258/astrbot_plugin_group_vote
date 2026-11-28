@@ -68,8 +68,10 @@ class TestGroupVote(unittest.TestCase):
 
     def test_schema_covers_all_config_keys(self) -> None:
         pdir = os.path.dirname(os.path.abspath(__file__))
-        schema = json.load(open(os.path.join(pdir, "_conf_schema.json"), encoding="utf-8-sig"))
-        src = open(os.path.join(pdir, "main.py"), encoding="utf-8-sig").read()
+        with open(os.path.join(pdir, "_conf_schema.json"), encoding="utf-8-sig") as f:
+            schema = json.load(f)
+        with open(os.path.join(pdir, "main.py"), encoding="utf-8-sig") as f:
+            src = f.read()
         used = set(re.findall(r'_cfg_(?:int|bool)\("([^"]+)"', src))
         used |= set(re.findall(r'self\.config\.get\("([^"]+)"', src))
         self.assertEqual(used, set(schema.keys()))
@@ -81,9 +83,10 @@ class TestGroupVote(unittest.TestCase):
             self.assertIn("投票创建成功", r)
             self.assertIn("最多选2项 / 匿名", r)
 
-            # 投票（单活跃投票可省略编号）
-            r2 = await self.plugin.cmd_vote(_FakeEvent("/投票 1 2", uid="u2", name="小红"))
+            # 投票（含重复序号应自动去重展示）
+            r2 = await self.plugin.cmd_vote(_FakeEvent("/投票 1 2 2", uid="u2", name="小红"))
             self.assertIn("投票成功", r2)
+            self.assertIn("（#1：2.密室）", r2)
             # 匿名模式不应泄露投票人姓名
             self.assertNotIn("小红", r2)
 
@@ -163,6 +166,8 @@ class TestGroupVote(unittest.TestCase):
             pid = c["data"]["id"]
             ov = await self.plugin.hub_action("get_overview", {})
             self.assertEqual(ov["data"]["polls_active"], 1)
+            bad_int = await self.plugin.hub_action("close_poll", {"umo": "g:1", "poll_id": "not_int"})
+            self.assertFalse(bad_int["ok"])
             cl = await self.plugin.hub_action("close_poll", {"umo": "g:1", "poll_id": pid})
             self.assertTrue(cl["ok"])
 
