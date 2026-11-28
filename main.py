@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """AstrBot 群投票、活动报名与公平抽奖插件（astrbot_plugin_group_vote）。"""
 
 from __future__ import annotations
@@ -15,7 +14,7 @@ from astrbot.api import AstrBotConfig, logger
 from astrbot.api.all import MessageChain
 from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.message_components import Plain
-from astrbot.api.star import Context, Star, StarTools, register
+from astrbot.api.star import Context, Star, StarTools
 
 try:
     from .hub_bridge import HUB_PROTOCOL_VERSION, emit_hub_event
@@ -26,14 +25,24 @@ except ImportError:
 
 PLUGIN_NAME = "astrbot_plugin_group_vote"
 PLUGIN_AUTHOR = "云晓"
-PLUGIN_DESC = "群聊投票（单选/多选/匿名/进度条）、活动报名（上限与候补递补）与公平随机抽奖"
-PLUGIN_VERSION = "1.0.2"
+PLUGIN_DESC = (
+    "群聊投票（单选/多选/匿名/进度条）、活动报名（上限与候补递补）与公平随机抽奖"
+)
+PLUGIN_VERSION = "1.0.3"
 PLUGIN_REPO = "https://github.com/yunxiao258/astrbot_plugin_group_vote"
 
-_VOTE_CMD_RE = re.compile(r"^[\\/／]?\s*(?:投票|vote)\b\s*(.*)$", re.IGNORECASE | re.S)
-_SIGNUP_CMD_RE = re.compile(r"^[\\/／]?\s*(?:报名|活动报名)\b\s*(.*)$", re.IGNORECASE | re.S)
-_LOTTERY_CMD_RE = re.compile(r"^[\\/／]?\s*(?:抽奖|公平抽奖)\b\s*(.*)$", re.IGNORECASE | re.S)
-_DURATION_FLAG_RE = re.compile(r"--(?:限时|期限|time)\s*=\s*(\d+)\s*([smhdSMHD分钟小时天]?)", re.IGNORECASE)
+_VOTE_CMD_RE = re.compile(
+    r"^[\\/／]?\s*(?:投票|vote)\b\s*(.*)$", re.IGNORECASE | re.DOTALL
+)
+_SIGNUP_CMD_RE = re.compile(
+    r"^[\\/／]?\s*(?:报名|活动报名)\b\s*(.*)$", re.IGNORECASE | re.DOTALL
+)
+_LOTTERY_CMD_RE = re.compile(
+    r"^[\\/／]?\s*(?:抽奖|公平抽奖)\b\s*(.*)$", re.IGNORECASE | re.DOTALL
+)
+_DURATION_FLAG_RE = re.compile(
+    r"--(?:限时|期限|time)\s*=\s*(\d+)\s*([smhdSMHD分钟小时天]?)", re.IGNORECASE
+)
 _MULTI_FLAG_RE = re.compile(r"--(?:多选|multi)\s*=\s*(\d+)", re.IGNORECASE)
 _ANON_FLAG_RE = re.compile(r"--(?:匿名|anon)\b", re.IGNORECASE)
 
@@ -80,23 +89,33 @@ def fmt_deadline(ts: float) -> str:
     return datetime.fromtimestamp(ts).strftime("%m-%d %H:%M")
 
 
-@register(PLUGIN_NAME, PLUGIN_AUTHOR, PLUGIN_DESC, PLUGIN_VERSION, repo=PLUGIN_REPO)
 class GroupVotePlugin(Star):
     """群投票、活动报名与公平抽奖插件（可独立运行，亦原生接入生态中枢）。"""
 
     HUB_PROTOCOL_VERSION = HUB_PROTOCOL_VERSION
 
-    def __init__(self, context: Context, config: AstrBotConfig | None = None, data_dir: str | None = None) -> None:
+    def __init__(
+        self,
+        context: Context,
+        config: AstrBotConfig | None = None,
+        data_dir: str | None = None,
+    ) -> None:
         super().__init__(context)
         self.config: dict[str, Any] = config if isinstance(config, dict) else {}
         if data_dir:
             self.data_dir = os.path.abspath(data_dir)
         else:
             try:
-                self.data_dir = os.path.abspath(str(StarTools.get_data_dir(PLUGIN_NAME)))
+                self.data_dir = os.path.abspath(
+                    str(StarTools.get_data_dir(PLUGIN_NAME))
+                )
             except Exception:
-                base_data = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-                self.data_dir = os.path.join(os.path.abspath(base_data), "plugin_data", PLUGIN_NAME)
+                base_data = os.path.dirname(
+                    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                )
+                self.data_dir = os.path.join(
+                    os.path.abspath(base_data), "plugin_data", PLUGIN_NAME
+                )
         self.store = VoteStorage(self.data_dir)
         self._bg_task: asyncio.Task | None = None
         self._running = False
@@ -195,7 +214,9 @@ class GroupVotePlugin(Star):
             closed_cnt += 1
         for umo, lt in expired["lotteries"]:
             self.store.draw_lottery(umo, lt["id"])
-            text = "⏰ 抽奖已到截止时间，自动开奖！\n\n" + self._format_lottery_result(lt)
+            text = "⏰ 抽奖已到截止时间，自动开奖！\n\n" + self._format_lottery_result(
+                lt
+            )
             await self._push(umo, text)
             self._emit_lottery_drawn(umo, lt)
             closed_cnt += 1
@@ -227,7 +248,11 @@ class GroupVotePlugin(Star):
         opts = poll.get("options") or []
         counts, voters, total_ballots = self._poll_tally(poll)
         status = "已结束" if poll.get("closed") else "进行中"
-        mode_parts = [f"最多选{poll.get('max_choices', 1)}项" if int(poll.get("max_choices", 1)) > 1 else "单选"]
+        mode_parts = [
+            f"最多选{poll.get('max_choices', 1)}项"
+            if int(poll.get("max_choices", 1)) > 1
+            else "单选"
+        ]
         if poll.get("anonymous"):
             mode_parts.append("匿名")
         dl = fmt_deadline(float(poll.get("deadline_ts", 0) or 0))
@@ -241,7 +266,9 @@ class GroupVotePlugin(Star):
             c = counts[i - 1]
             pct = (c / denom * 100.0) if total_ballots > 0 else 0.0
             lines.append(f"{i}. {opt}")
-            lines.append(f"   {render_bar(c / denom if total_ballots > 0 else 0.0)} {pct:5.1f}%（{c}票）")
+            lines.append(
+                f"   {render_bar(c / denom if total_ballots > 0 else 0.0)} {pct:5.1f}%（{c}票）"
+            )
         if not poll.get("anonymous") and voters > 0 and voters <= 15:
             voter_map: dict[int, list[str]] = {i: [] for i in range(1, len(opts) + 1)}
             for rec in (poll.get("votes") or {}).values():
@@ -279,7 +306,9 @@ class GroupVotePlugin(Star):
                 note = f"（{w['note']}）" if w.get("note") else ""
                 lines.append(f"候补{i}. {w['name']}{note}")
         if not sg.get("closed"):
-            lines.append(f"💡 发送 /报名 参加 {sg['id']} [备注] 报名；/报名 取消 {sg['id']} 取消")
+            lines.append(
+                f"💡 发送 /报名 参加 {sg['id']} [备注] 报名；/报名 取消 {sg['id']} 取消"
+            )
         return "\n".join(lines)
 
     def _format_lottery_result(self, lt: dict[str, Any]) -> str:
@@ -298,13 +327,18 @@ class GroupVotePlugin(Star):
             lines.append("本次无人参与，抽奖流拍结束。")
         return "\n".join(lines)
 
-    def _emit_poll_closed(self, umo: str, poll: dict[str, Any], event: Any = None) -> None:
+    def _emit_poll_closed(
+        self, umo: str, poll: dict[str, Any], event: Any = None
+    ) -> None:
         counts, voters, total_ballots = self._poll_tally(poll)
         opts = poll.get("options") or []
         top_opt = ""
         if counts and max(counts) > 0:
             top_opt = opts[counts.index(max(counts))]
-        summary = f"投票 #{poll['id']}「{poll['title']}」结单：{voters}人参与/{total_ballots}票" + (f"，最高票：{top_opt}" if top_opt else "")
+        summary = (
+            f"投票 #{poll['id']}「{poll['title']}」结单：{voters}人参与/{total_ballots}票"
+            + (f"，最高票：{top_opt}" if top_opt else "")
+        )
         emit_hub_event(
             PLUGIN_NAME,
             "group_vote.closed",
@@ -320,7 +354,9 @@ class GroupVotePlugin(Star):
             self.context,
         )
 
-    def _emit_lottery_drawn(self, umo: str, lt: dict[str, Any], event: Any = None) -> None:
+    def _emit_lottery_drawn(
+        self, umo: str, lt: dict[str, Any], event: Any = None
+    ) -> None:
         winners = lt.get("winners") or []
         w_names = ", ".join(w.get("name", "") for w in winners) or "无"
         summary = f"抽奖 #{lt['id']}「{lt['prize']}」开奖（{len(lt.get('participants') or {})}人参与），中奖：{w_names}"
@@ -346,7 +382,11 @@ class GroupVotePlugin(Star):
         raw = str(getattr(event, "message_str", "") or "").strip()
         m = _VOTE_CMD_RE.match(raw)
         rest = (m.group(1) or "").strip() if m else ""
-        umo = str(getattr(event, "unified_msg_origin", "") or getattr(event, "session", "") or "default")
+        umo = str(
+            getattr(event, "unified_msg_origin", "")
+            or getattr(event, "session", "")
+            or "default"
+        )
 
         if not rest or rest in ("帮助", "help", "?"):
             return self._reply(
@@ -369,17 +409,25 @@ class GroupVotePlugin(Star):
                 return self._reply(event, "当前配置仅限管理员发起投票")
             active_limit = self._cfg_int("max_active_polls_per_session", 5, min_val=1)
             if len(self.store.list_polls(umo, active_only=True)) >= active_limit:
-                return self._reply(event, f"当前会话进行中的投票已达上限（{active_limit} 个），请先结束旧投票")
+                return self._reply(
+                    event,
+                    f"当前会话进行中的投票已达上限（{active_limit} 个），请先结束旧投票",
+                )
             return self._handle_create_poll(event, umo, tail)
 
         if sub in ("列表", "list"):
             polls = self.store.list_polls(umo)
             if not polls:
-                return self._reply(event, "当前会话暂无投票记录，发送 /投票 发起 标题 | 选项1 | 选项2 创建。")
+                return self._reply(
+                    event,
+                    "当前会话暂无投票记录，发送 /投票 发起 标题 | 选项1 | 选项2 创建。",
+                )
             lines = ["🗳️ 本会话投票列表（最近 15 条）："]
             for p in reversed(polls[-15:]):
                 st = "已结束" if p.get("closed") else "进行中"
-                lines.append(f"#{p['id']} [{st}] {p['title']}（{len(p.get('votes') or {})}人已投）")
+                lines.append(
+                    f"#{p['id']} [{st}] {p['title']}（{len(p.get('votes') or {})}人已投）"
+                )
             return self._reply(event, "\n".join(lines))
 
         if sub in ("结果", "查看", "show", "status"):
@@ -408,7 +456,9 @@ class GroupVotePlugin(Star):
                 return self._reply(event, "仅投票发起人或管理员可结束投票")
             self.store.close_poll(umo, poll["id"])
             self._emit_poll_closed(umo, poll, event)
-            return self._reply(event, "✅ 投票已手动结单！\n\n" + self._format_poll(poll))
+            return self._reply(
+                event, "✅ 投票已手动结单！\n\n" + self._format_poll(poll)
+            )
 
         if sub in ("删除", "del", "delete"):
             if not tail.isdigit():
@@ -440,7 +490,10 @@ class GroupVotePlugin(Star):
             pid = int(active_polls[0]["id"])
             choices = nums
         else:
-            return self._reply(event, "当前有多个进行中的投票，请指定投票编号：/投票 <投票编号> <选项序号>")
+            return self._reply(
+                event,
+                "当前有多个进行中的投票，请指定投票编号：/投票 <投票编号> <选项序号>",
+            )
 
         ok, msg, poll = self.store.cast_vote(
             umo,
@@ -452,9 +505,13 @@ class GroupVotePlugin(Star):
         )
         if not ok or not poll:
             return self._reply(event, f"❌ {msg}")
-        saved_choices = ((poll.get("votes") or {}).get(str(event.get_sender_id())) or {}).get("choices") or choices
+        saved_choices = (
+            (poll.get("votes") or {}).get(str(event.get_sender_id())) or {}
+        ).get("choices") or choices
         chosen_names = "、".join(f"{c}.{poll['options'][c - 1]}" for c in saved_choices)
-        return self._reply(event, f"✅ {msg}（#{pid}：{chosen_names}）\n\n" + self._format_poll(poll))
+        return self._reply(
+            event, f"✅ {msg}（#{pid}：{chosen_names}）\n\n" + self._format_poll(poll)
+        )
 
     def _handle_create_poll(self, event: AstrMessageEvent, umo: str, spec: str):
         max_choices = 1
@@ -477,7 +534,10 @@ class GroupVotePlugin(Star):
 
         segs = [s.strip() for s in re.split(r"[|｜\n]+", spec) if s.strip()]
         if len(segs) < 3:
-            return self._reply(event, "用法：/投票 发起 标题 | 选项1 | 选项2 [| 选项3 ...] [--多选=2] [--匿名] [--限时=30m]")
+            return self._reply(
+                event,
+                "用法：/投票 发起 标题 | 选项1 | 选项2 [| 选项3 ...] [--多选=2] [--匿名] [--限时=30m]",
+            )
         title = segs[0]
         options = segs[1:]
         max_opts = self._cfg_int("max_options_per_poll", 12, min_val=2)
@@ -498,7 +558,12 @@ class GroupVotePlugin(Star):
         emit_hub_event(
             PLUGIN_NAME,
             "group_vote.created",
-            {"umo": umo, "group_id": extract_group_id(umo, event), "poll_id": poll["id"], "title": poll["title"]},
+            {
+                "umo": umo,
+                "group_id": extract_group_id(umo, event),
+                "poll_id": poll["id"],
+                "title": poll["title"],
+            },
             self.context,
         )
         return self._reply(event, "✅ 投票创建成功！\n\n" + self._format_poll(poll))
@@ -511,7 +576,11 @@ class GroupVotePlugin(Star):
         raw = str(getattr(event, "message_str", "") or "").strip()
         m = _SIGNUP_CMD_RE.match(raw)
         rest = (m.group(1) or "").strip() if m else ""
-        umo = str(getattr(event, "unified_msg_origin", "") or getattr(event, "session", "") or "default")
+        umo = str(
+            getattr(event, "unified_msg_origin", "")
+            or getattr(event, "session", "")
+            or "default"
+        )
 
         if not rest or rest in ("帮助", "help", "?"):
             return self._reply(
@@ -533,7 +602,9 @@ class GroupVotePlugin(Star):
                 return self._reply(event, "当前配置仅限管理员发起活动报名")
             act_lim = self._cfg_int("max_active_signups_per_session", 5, min_val=1)
             if len(self.store.list_signups(umo, active_only=True)) >= act_lim:
-                return self._reply(event, f"当前会话进行中的活动报名已达上限（{act_lim} 个）")
+                return self._reply(
+                    event, f"当前会话进行中的活动报名已达上限（{act_lim} 个）"
+                )
             duration_sec = 0
             m_dur = _DURATION_FLAG_RE.search(tail)
             if m_dur:
@@ -541,7 +612,9 @@ class GroupVotePlugin(Star):
                 tail = _DURATION_FLAG_RE.sub("", tail).strip()
             toks = tail.split()
             if not toks:
-                return self._reply(event, "用法：/报名 发起 <活动名称> [人数上限] [--限时=2h]")
+                return self._reply(
+                    event, "用法：/报名 发起 <活动名称> [人数上限] [--限时=2h]"
+                )
             limit = self._cfg_int("default_signup_limit", 0, min_val=0)
             if len(toks) >= 2 and toks[-1].isdigit():
                 limit = int(toks[-1])
@@ -557,7 +630,9 @@ class GroupVotePlugin(Star):
                 limit=limit,
                 deadline_ts=deadline_ts,
             )
-            return self._reply(event, "✅ 活动报名已开启！\n\n" + self._format_signup(sg))
+            return self._reply(
+                event, "✅ 活动报名已开启！\n\n" + self._format_signup(sg)
+            )
 
         if sub in ("列表", "list"):
             sgs = self.store.list_signups(umo)
@@ -567,7 +642,9 @@ class GroupVotePlugin(Star):
             for s in reversed(sgs[-15:]):
                 st = "已截止" if s.get("closed") else "报名中"
                 lim_s = f"/{s['limit']}" if s.get("limit") else ""
-                lines.append(f"#{s['id']} [{st}] {s['title']}（{len(s.get('members') or [])}{lim_s}人，候补{len(s.get('waitlist') or [])}）")
+                lines.append(
+                    f"#{s['id']} [{st}] {s['title']}（{len(s.get('members') or [])}{lim_s}人，候补{len(s.get('waitlist') or [])}）"
+                )
             return self._reply(event, "\n".join(lines))
 
         if sub in ("名单", "查看", "show"):
@@ -580,12 +657,20 @@ class GroupVotePlugin(Star):
         if sub in ("参加", "加入", "join", "+1"):
             toks = tail.split(maxsplit=1) if tail else []
             sid = int(toks[0]) if (toks and toks[0].isdigit()) else None
-            note = toks[1].strip() if (sid is not None and len(toks) > 1) else (tail if sid is None else "")
+            note = (
+                toks[1].strip()
+                if (sid is not None and len(toks) > 1)
+                else (tail if sid is None else "")
+            )
             sg = self.store.get_signup(umo, sid, active_only=True)
             if not sg:
                 return self._reply(event, "当前没有进行中的活动报名")
             ok, msg, waitlisted, sg = self.store.join_signup(
-                umo, sg["id"], str(event.get_sender_id()), str(event.get_sender_name() or event.get_sender_id()), note
+                umo,
+                sg["id"],
+                str(event.get_sender_id()),
+                str(event.get_sender_name() or event.get_sender_id()),
+                note,
             )
             if not ok or not sg:
                 return self._reply(event, f"ℹ️ {msg}")
@@ -610,7 +695,9 @@ class GroupVotePlugin(Star):
             sg = self.store.get_signup(umo, sid, active_only=True)
             if not sg:
                 return self._reply(event, "未找到进行中的活动报名")
-            ok, msg, _ = self.store.leave_signup(umo, sg["id"], str(event.get_sender_id()))
+            ok, msg, _ = self.store.leave_signup(
+                umo, sg["id"], str(event.get_sender_id())
+            )
             return self._reply(event, ("✅ " if ok else "❌ ") + msg)
 
         if sub in ("结束", "截止", "close"):
@@ -621,7 +708,9 @@ class GroupVotePlugin(Star):
             if not self._can_manage(event, sg.get("creator_id", "")):
                 return self._reply(event, "仅活动发起人或管理员可截止报名")
             self.store.close_signup(umo, sg["id"])
-            return self._reply(event, "✅ 活动报名已截止！\n\n" + self._format_signup(sg))
+            return self._reply(
+                event, "✅ 活动报名已截止！\n\n" + self._format_signup(sg)
+            )
 
         return self._reply(event, "未识别子指令，请发送 /报名 帮助 查看用法。")
 
@@ -633,7 +722,11 @@ class GroupVotePlugin(Star):
         raw = str(getattr(event, "message_str", "") or "").strip()
         m = _LOTTERY_CMD_RE.match(raw)
         rest = (m.group(1) or "").strip() if m else ""
-        umo = str(getattr(event, "unified_msg_origin", "") or getattr(event, "session", "") or "default")
+        umo = str(
+            getattr(event, "unified_msg_origin", "")
+            or getattr(event, "session", "")
+            or "default"
+        )
 
         if not rest or rest in ("帮助", "help", "?"):
             return self._reply(
@@ -653,11 +746,17 @@ class GroupVotePlugin(Star):
         if sub in ("速抽", "快速", "pick"):
             toks = [t for t in re.split(r"[\s,，|｜]+", tail) if t]
             if len(toks) < 3 or not toks[0].isdigit():
-                return self._reply(event, "用法：/抽奖 速抽 <抽取人数> <候选1> <候选2> ...")
+                return self._reply(
+                    event, "用法：/抽奖 速抽 <抽取人数> <候选1> <候选2> ..."
+                )
             k = max(1, int(toks[0]))
             cands = toks[1:]
             picked = secrets.SystemRandom().sample(cands, min(k, len(cands)))
-            return self._reply(event, f"🎲 公平随机抽取结果（{len(picked)}/{len(cands)}）：\n" + "\n".join(f"  🏆 {i}. {x}" for i, x in enumerate(picked, 1)))
+            return self._reply(
+                event,
+                f"🎲 公平随机抽取结果（{len(picked)}/{len(cands)}）：\n"
+                + "\n".join(f"  🏆 {i}. {x}" for i, x in enumerate(picked, 1)),
+            )
 
         if sub in ("发起", "创建", "new", "create"):
             if self._cfg_bool("admin_only_create", False) and not self._is_admin(event):
@@ -669,7 +768,9 @@ class GroupVotePlugin(Star):
                 tail = _DURATION_FLAG_RE.sub("", tail).strip()
             toks = tail.split()
             if not toks:
-                return self._reply(event, "用法：/抽奖 发起 <奖品名称> [中奖人数=1] [--限时=10m]")
+                return self._reply(
+                    event, "用法：/抽奖 发起 <奖品名称> [中奖人数=1] [--限时=10m]"
+                )
             winner_count = 1
             if len(toks) >= 2 and toks[-1].isdigit():
                 winner_count = max(1, int(toks[-1]))
@@ -697,7 +798,12 @@ class GroupVotePlugin(Star):
             lt = self.store.get_lottery(umo, lid, active_only=True)
             if not lt:
                 return self._reply(event, "当前没有进行中的抽奖")
-            ok, msg, _ = self.store.join_lottery(umo, lt["id"], str(event.get_sender_id()), str(event.get_sender_name() or event.get_sender_id()))
+            ok, msg, _ = self.store.join_lottery(
+                umo,
+                lt["id"],
+                str(event.get_sender_id()),
+                str(event.get_sender_name() or event.get_sender_id()),
+            )
             return self._reply(event, msg if ok else f"ℹ️ {msg}")
 
         if sub in ("开奖", "draw", "结束"):
@@ -718,7 +824,9 @@ class GroupVotePlugin(Star):
             lines = ["🎁 本会话抽奖列表（最近 15 条）："]
             for lt in reversed(lts[-15:]):
                 st = "已开奖" if lt.get("closed") else "进行中"
-                lines.append(f"#{lt['id']} [{st}] {lt['prize']}（{len(lt.get('participants') or {})}人参与，名额{lt.get('winner_count', 1)}）")
+                lines.append(
+                    f"#{lt['id']} [{st}] {lt['prize']}（{len(lt.get('participants') or {})}人参与，名额{lt.get('winner_count', 1)}）"
+                )
             return self._reply(event, "\n".join(lines))
 
         return self._reply(event, "未识别子指令，请发送 /抽奖 帮助 查看用法。")
@@ -734,12 +842,16 @@ class GroupVotePlugin(Star):
                 "进行中投票": ov["polls_active"],
                 "进行中报名": ov["signups_active"],
                 "进行中抽奖": ov["lotteries_active"],
-                "累计活动": ov["polls_total"] + ov["signups_total"] + ov["lotteries_total"],
+                "累计活动": ov["polls_total"]
+                + ov["signups_total"]
+                + ov["lotteries_total"],
             },
             "actions": ["get_overview", "create_poll", "close_poll", "list_active"],
         }
 
-    async def hub_action(self, action: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+    async def hub_action(
+        self, action: str, params: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         p = params or {}
         if action == "get_overview":
             return {"ok": True, "data": self.store.stats_overview()}
@@ -751,21 +863,30 @@ class GroupVotePlugin(Star):
                     "data": {
                         "polls": self.store.list_polls(umo, active_only=True),
                         "signups": self.store.list_signups(umo, active_only=True),
-                        "lotteries": [x for x in self.store.lotteries.get(umo, []) if not x.get("closed")],
+                        "lotteries": [
+                            x
+                            for x in self.store.lotteries.get(umo, [])
+                            if not x.get("closed")
+                        ],
                     },
                 }
             return {"ok": True, "data": self.store.stats_overview()}
         if action == "create_poll":
             umo = str(p.get("umo", "")).strip()
             title = str(p.get("title", "")).strip()
-            options = [str(x).strip() for x in (p.get("options") or []) if str(x).strip()]
+            options = [
+                str(x).strip() for x in (p.get("options") or []) if str(x).strip()
+            ]
             if not umo or not title or len(options) < 2:
                 return {"ok": False, "error": "缺少 umo / title 或至少 2 个 options"}
             try:
                 dur_min = max(0, int(p.get("duration_minutes", 0) or 0))
                 max_choices = max(1, int(p.get("max_choices", 1) or 1))
             except (TypeError, ValueError):
-                return {"ok": False, "error": "duration_minutes 与 max_choices 必须为整数"}
+                return {
+                    "ok": False,
+                    "error": "duration_minutes 与 max_choices 必须为整数",
+                }
             poll = self.store.create_poll(
                 umo=umo,
                 title=title,
@@ -776,7 +897,14 @@ class GroupVotePlugin(Star):
                 anonymous=bool(p.get("anonymous", False)),
                 deadline_ts=(time.time() + dur_min * 60) if dur_min > 0 else 0.0,
             )
-            return {"ok": True, "data": {"id": poll["id"], "title": poll["title"], "options": poll["options"]}}
+            return {
+                "ok": True,
+                "data": {
+                    "id": poll["id"],
+                    "title": poll["title"],
+                    "options": poll["options"],
+                },
+            }
         if action == "close_poll":
             umo = str(p.get("umo", "")).strip()
             try:

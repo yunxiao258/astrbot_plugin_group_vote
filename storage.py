@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """投票、活动报名与公平抽奖数据持久化引擎（原子 JSON 写入）。"""
 
 from __future__ import annotations
@@ -55,9 +54,15 @@ class VoteStorage:
         self.signups_path = os.path.join(self.data_dir, "signups.json")
         self.lotteries_path = os.path.join(self.data_dir, "lotteries.json")
 
-        self.polls: dict[str, list[dict[str, Any]]] = safe_read_json(self.polls_path, {})
-        self.signups: dict[str, list[dict[str, Any]]] = safe_read_json(self.signups_path, {})
-        self.lotteries: dict[str, list[dict[str, Any]]] = safe_read_json(self.lotteries_path, {})
+        self.polls: dict[str, list[dict[str, Any]]] = safe_read_json(
+            self.polls_path, {}
+        )
+        self.signups: dict[str, list[dict[str, Any]]] = safe_read_json(
+            self.signups_path, {}
+        )
+        self.lotteries: dict[str, list[dict[str, Any]]] = safe_read_json(
+            self.lotteries_path, {}
+        )
 
     @staticmethod
     def _next_id(items: list[dict[str, Any]]) -> int:
@@ -116,11 +121,15 @@ class VoteStorage:
         if len(lst) > 80:
             active = [x for x in lst if not x.get("closed")]
             closed = [x for x in lst if x.get("closed")]
-            self.polls[umo] = (closed[-(80 - len(active)) :] if len(active) < 80 else []) + active
+            self.polls[umo] = (
+                closed[-(80 - len(active)) :] if len(active) < 80 else []
+            ) + active
         self.save_polls()
         return item
 
-    def get_poll(self, umo: str, poll_id: int | None = None, *, active_only: bool = False) -> dict[str, Any] | None:
+    def get_poll(
+        self, umo: str, poll_id: int | None = None, *, active_only: bool = False
+    ) -> dict[str, Any] | None:
         lst = self.polls.get(umo, [])
         if poll_id is not None:
             for it in lst:
@@ -132,7 +141,9 @@ class VoteStorage:
         cand = [x for x in lst if not x.get("closed")] if active_only else list(lst)
         return cand[-1] if cand else None
 
-    def list_polls(self, umo: str, *, active_only: bool = False) -> list[dict[str, Any]]:
+    def list_polls(
+        self, umo: str, *, active_only: bool = False
+    ) -> list[dict[str, Any]]:
         lst = self.polls.get(umo, [])
         return [x for x in lst if not x.get("closed")] if active_only else list(lst)
 
@@ -168,7 +179,11 @@ class VoteStorage:
         existed = uid in votes
         if existed and not allow_change:
             return False, "当前配置不允许修改已投选票", poll
-        votes[uid] = {"name": str(user_name or uid)[:40], "choices": uniq, "ts": time.time()}
+        votes[uid] = {
+            "name": str(user_name or uid)[:40],
+            "choices": uniq,
+            "ts": time.time(),
+        }
         self.save_polls()
         verb = "已更新投票" if existed else "投票成功"
         return True, verb, poll
@@ -226,18 +241,22 @@ class VoteStorage:
             "deadline_ts": float(deadline_ts or 0.0),
             "closed": False,
             "closed_at": 0.0,
-            "members": [],   # [{"user_id", "name", "note", "ts"}]
+            "members": [],  # [{"user_id", "name", "note", "ts"}]
             "waitlist": [],  # [{"user_id", "name", "note", "ts"}]
         }
         lst.append(item)
         if len(lst) > 80:
             active = [x for x in lst if not x.get("closed")]
             closed = [x for x in lst if x.get("closed")]
-            self.signups[umo] = (closed[-(80 - len(active)) :] if len(active) < 80 else []) + active
+            self.signups[umo] = (
+                closed[-(80 - len(active)) :] if len(active) < 80 else []
+            ) + active
         self.save_signups()
         return item
 
-    def get_signup(self, umo: str, sid: int | None = None, *, active_only: bool = False) -> dict[str, Any] | None:
+    def get_signup(
+        self, umo: str, sid: int | None = None, *, active_only: bool = False
+    ) -> dict[str, Any] | None:
         lst = self.signups.get(umo, [])
         if sid is not None:
             for it in lst:
@@ -249,7 +268,9 @@ class VoteStorage:
         cand = [x for x in lst if not x.get("closed")] if active_only else list(lst)
         return cand[-1] if cand else None
 
-    def list_signups(self, umo: str, *, active_only: bool = False) -> list[dict[str, Any]]:
+    def list_signups(
+        self, umo: str, *, active_only: bool = False
+    ) -> list[dict[str, Any]]:
         lst = self.signups.get(umo, [])
         return [x for x in lst if not x.get("closed")] if active_only else list(lst)
 
@@ -276,14 +297,24 @@ class VoteStorage:
                     m["note"] = clean_note
                     self.save_signups()
                     return True, f"已更新你在活动 #{sid} 中的备注", False, sg
-                return False, f"你已在活动 #{sid}「{sg['title']}」的正式名单中", False, sg
+                return (
+                    False,
+                    f"你已在活动 #{sid}「{sg['title']}」的正式名单中",
+                    False,
+                    sg,
+                )
         for w in sg.get("waitlist", []):
             if w.get("user_id") == uid:
                 if clean_note:
                     w["note"] = clean_note
                     self.save_signups()
                     return True, f"已更新你在活动 #{sid} 候补席中的备注", True, sg
-                return False, f"你已在活动 #{sid}「{sg['title']}」的候补队列中", True, sg
+                return (
+                    False,
+                    f"你已在活动 #{sid}「{sg['title']}」的候补队列中",
+                    True,
+                    sg,
+                )
 
         entry = {"user_id": uid, "name": name, "note": clean_note, "ts": time.time()}
         lim = int(sg.get("limit", 0))
@@ -294,9 +325,18 @@ class VoteStorage:
             return True, f"正式名额已满（{lim}人），已加入候补队列第 {pos} 位", True, sg
         sg.setdefault("members", []).append(entry)
         self.save_signups()
-        return True, f"报名成功！当前已报 {len(sg['members'])}" + (f"/{lim}" if lim > 0 else "") + " 人", False, sg
+        return (
+            True,
+            f"报名成功！当前已报 {len(sg['members'])}"
+            + (f"/{lim}" if lim > 0 else "")
+            + " 人",
+            False,
+            sg,
+        )
 
-    def leave_signup(self, umo: str, sid: int, user_id: str) -> tuple[bool, str, dict[str, Any] | None]:
+    def leave_signup(
+        self, umo: str, sid: int, user_id: str
+    ) -> tuple[bool, str, dict[str, Any] | None]:
         """返回 (ok, message, promoted_member_or_None)"""
         sg = self.get_signup(umo, sid)
         if not sg:
@@ -359,17 +399,21 @@ class VoteStorage:
             "closed": False,
             "closed_at": 0.0,
             "participants": {},  # user_id -> {"name": str, "ts": float}
-            "winners": [],       # [{"user_id", "name"}]
+            "winners": [],  # [{"user_id", "name"}]
         }
         lst.append(item)
         if len(lst) > 80:
             active = [x for x in lst if not x.get("closed")]
             closed = [x for x in lst if x.get("closed")]
-            self.lotteries[umo] = (closed[-(80 - len(active)) :] if len(active) < 80 else []) + active
+            self.lotteries[umo] = (
+                closed[-(80 - len(active)) :] if len(active) < 80 else []
+            ) + active
         self.save_lotteries()
         return item
 
-    def get_lottery(self, umo: str, lid: int | None = None, *, active_only: bool = False) -> dict[str, Any] | None:
+    def get_lottery(
+        self, umo: str, lid: int | None = None, *, active_only: bool = False
+    ) -> dict[str, Any] | None:
         lst = self.lotteries.get(umo, [])
         if lid is not None:
             for it in lst:
@@ -381,7 +425,9 @@ class VoteStorage:
         cand = [x for x in lst if not x.get("closed")] if active_only else list(lst)
         return cand[-1] if cand else None
 
-    def join_lottery(self, umo: str, lid: int, user_id: str, user_name: str) -> tuple[bool, str, dict[str, Any] | None]:
+    def join_lottery(
+        self, umo: str, lid: int, user_id: str, user_name: str
+    ) -> tuple[bool, str, dict[str, Any] | None]:
         lt = self.get_lottery(umo, lid)
         if not lt:
             return False, f"未找到抽奖 #{lid}", None
@@ -390,19 +436,32 @@ class VoteStorage:
         uid = str(user_id)
         parts = lt.setdefault("participants", {})
         if uid in parts:
-            return False, f"你已经参加过抽奖 #{lid}「{lt['prize']}」啦（当前共 {len(parts)} 人参与）", lt
+            return (
+                False,
+                f"你已经参加过抽奖 #{lid}「{lt['prize']}」啦（当前共 {len(parts)} 人参与）",
+                lt,
+            )
         parts[uid] = {"name": str(user_name or uid)[:40], "ts": time.time()}
         self.save_lotteries()
-        return True, f"🎟️ 参与抽奖 #{lid}「{lt['prize']}」成功！当前共 {len(parts)} 人参与", lt
+        return (
+            True,
+            f"🎟️ 参与抽奖 #{lid}「{lt['prize']}」成功！当前共 {len(parts)} 人参与",
+            lt,
+        )
 
-    def draw_lottery(self, umo: str, lid: int) -> tuple[bool, str, dict[str, Any] | None]:
+    def draw_lottery(
+        self, umo: str, lid: int
+    ) -> tuple[bool, str, dict[str, Any] | None]:
         lt = self.get_lottery(umo, lid)
         if not lt:
             return False, f"未找到抽奖 #{lid}", None
         if lt.get("closed"):
             return False, f"抽奖 #{lid} 已经开过奖了", lt
         parts = lt.get("participants") or {}
-        entries = [{"user_id": uid, "name": info.get("name", uid)} for uid, info in parts.items()]
+        entries = [
+            {"user_id": uid, "name": info.get("name", uid)}
+            for uid, info in parts.items()
+        ]
         lt["closed"] = True
         lt["closed_at"] = time.time()
         if not entries:
@@ -415,10 +474,16 @@ class VoteStorage:
         self.save_lotteries()
         return True, "开奖完成", lt
 
-    def find_expired(self, now_ts: float | None = None) -> dict[str, list[tuple[str, dict[str, Any]]]]:
+    def find_expired(
+        self, now_ts: float | None = None
+    ) -> dict[str, list[tuple[str, dict[str, Any]]]]:
         """查找全部已到达截止时间但尚未结单的投票、报名与抽奖。"""
         now = time.time() if now_ts is None else now_ts
-        expired: dict[str, list[tuple[str, dict[str, Any]]]] = {"polls": [], "signups": [], "lotteries": []}
+        expired: dict[str, list[tuple[str, dict[str, Any]]]] = {
+            "polls": [],
+            "signups": [],
+            "lotteries": [],
+        }
         for umo, items in list(self.polls.items()):
             for it in items:
                 dl = float(it.get("deadline_ts", 0) or 0)
@@ -438,11 +503,17 @@ class VoteStorage:
 
     def stats_overview(self) -> dict[str, int]:
         polls_all = sum(len(v) for v in self.polls.values())
-        polls_act = sum(1 for v in self.polls.values() for x in v if not x.get("closed"))
+        polls_act = sum(
+            1 for v in self.polls.values() for x in v if not x.get("closed")
+        )
         signups_all = sum(len(v) for v in self.signups.values())
-        signups_act = sum(1 for v in self.signups.values() for x in v if not x.get("closed"))
+        signups_act = sum(
+            1 for v in self.signups.values() for x in v if not x.get("closed")
+        )
         lotteries_all = sum(len(v) for v in self.lotteries.values())
-        lotteries_act = sum(1 for v in self.lotteries.values() for x in v if not x.get("closed"))
+        lotteries_act = sum(
+            1 for v in self.lotteries.values() for x in v if not x.get("closed")
+        )
         return {
             "polls_total": polls_all,
             "polls_active": polls_act,
