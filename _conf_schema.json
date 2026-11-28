@@ -1,0 +1,47 @@
+{
+  "max_active_polls_per_session": {
+    "description": "每个会话同时允许进行中的最大投票数量",
+    "type": "int",
+    "default": 5
+  },
+  "max_options_per_poll": {
+    "description": "单次投票允许的最大选项数",
+    "type": "int",
+    "default": 12
+  },
+  "allow_vote_change": {
+    "description": "是否允许群友在投票截止前修改或撤回自己的投票",
+    "type": "bool",
+    "default": true
+  },
+  "default_duration_minutes": {
+    "description": "未指定 --限时 参数时的默认自动截止时长（分钟，0 表示不自动截止）",
+    "type": "int",
+    "default": 0
+  },
+  "max_active_signups_per_session": {
+    "description": "每个会话同时允许进行中的最大活动报名数",
+    "type": "int",
+    "default": 5
+  },
+  "default_signup_limit": {
+    "description": "活动报名未指定人数上限时的默认上限（0 表示不限人数）",
+    "type": "int",
+    "default": 0
+  },
+  "auto_close_check_seconds": {
+    "description": "后台检查投票/报名/抽奖到期的轮询间隔（秒，最小 10 秒）",
+    "type": "int",
+    "default": 30
+  },
+  "admin_only_create": {
+    "description": "是否仅允许管理员发起投票/报名/抽奖（关闭则所有成员均可发起）",
+    "type": "bool",
+    "default": false
+  },
+  "admin_user_ids": {
+    "description": "额外管理员用户 ID 列表（逗号分隔，除 AstrBot 管理员与发起人外亦可结束/删除活动）",
+    "type": "string",
+    "default": ""
+  }
+}
